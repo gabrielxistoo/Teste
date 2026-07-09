@@ -6,6 +6,8 @@
   <title>Importar estoque LANNIC/CML → Supabase</title>
   <!-- SheetJS: leitura do .xlsx no próprio navegador -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Configuração do Supabase (opcional, veja config.example.js) -->
+  <script src="config.js" defer></script>
   <style>
     :root {
       --bg: #f6f7f9; --card: #ffffff; --fg: #1c2430; --muted: #64748b;
@@ -288,9 +290,17 @@ function toDbRow(r, dataPosicao, origem) {
 const $ = id => document.getElementById(id);
 const state = { rows: null, fileName: null };
 
-// Persistência da conexão
+// Carrega config.js se existir (para hospedagem pré-configurada),
+// senão usa localStorage como fallback (para desenvolvimento).
+if (typeof window.SUPABASE_CONFIG !== 'undefined') {
+  $("url").value = window.SUPABASE_CONFIG.url || "";
+  $("key").value = window.SUPABASE_CONFIG.key || "";
+}
+
+// Também permite sobrescrever via localStorage
 ["url", "key"].forEach(id => {
-  $(id).value = localStorage.getItem("sb_" + id) || "";
+  const stored = localStorage.getItem("sb_" + id);
+  if (stored) $(id).value = stored;
   $(id).addEventListener("input", () => localStorage.setItem("sb_" + id, $(id).value.trim()));
 });
 

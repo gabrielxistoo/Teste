@@ -73,7 +73,7 @@ sem esperar a rotina.
 
 ```
 index.html  (abra no navegador)
-   │  1. informe Project URL + API key do Supabase
+   │  1. (já vem com a URL e chave pré-configuradas via config.js)
    │  2. escolha/arraste o .xlsx da POSIÇÃO DE ESTOQUE - LANNIC
    │  3. confira a prévia (data da posição, nº de linhas, total disponível)
    ▼  4. "Atualizar Supabase"  →  DELETE da data + INSERT (idempotente)
@@ -83,17 +83,24 @@ public.estoque_cml
 A página lê a planilha **no próprio navegador** (biblioteca SheetJS via CDN) e
 usa exatamente a mesma lógica do parser Python: mesma detecção de `data_posicao`
 pelo título, mesmo mapeamento de colunas e mesma gravação idempotente por data.
-URL e chave ficam salvas só no `localStorage` do navegador.
 
-**Acesso (RLS):** para gravar com a chave `anon` habilite as políticas em
-[`sql/rls_import.sql`](./sql/rls_import.sql). Alternativamente, use a chave
-`service_role` (que ignora RLS) apenas se a página não for exposta publicamente.
-Para hospedar, qualquer host de arquivo estático serve (Netlify, GitHub Pages),
-ou basta abrir o `index.html` localmente.
+### Para hospedar
+
+1. Copie `config.example.js` para `config.js` e preencha com suas credenciais
+2. Hospede em Netlify, Vercel, GitHub Pages ou seu próprio servidor
+3. Veja [`DEPLOY.md`](./DEPLOY.md) para instruções detalhadas
+
+O `config.js` **não é comitado** (está em `.gitignore`) — suas credenciais
+ficam seguras apenas na hospedagem.
 
 ## Arquivos
 
 - `index.html` — página web para importar o `.xlsx` direto no Supabase.
+- `config.example.js` — exemplo de configuração; copie para `config.js` com suas credenciais.
+- `config.js` — suas credenciais (não é comitado).
+- `DEPLOY.md` — instruções de hospedagem (Netlify, Vercel, GitHub Pages, etc.).
+- `netlify.toml` — configuração para deploy no Netlify.
+- `package.json` — scripts de desenvolvimento e deploy.
 - `scripts/parse_lannic_xlsx.py` — parser `.xlsx` → SQL (só stdlib do Python).
 - `sql/schema.sql` — DDL da tabela `estoque_cml` e da view `estoque_cml_atual`.
 - `sql/rls_import.sql` — políticas RLS para a página web gravar.
