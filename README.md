@@ -65,10 +65,45 @@ select * from public.estoque_cml_atual;
 select qtd_disponivel from public.estoque_cml_atual where item = 'T-DPIG0003';
 ```
 
+## Importação manual pela página web (`index.html`)
+
+Além da rotina automática, há uma página HTML self-service para atualizar o
+estoque na mão — útil quando o arquivo não caiu no Drive, ou para reprocessar
+sem esperar a rotina.
+
+```
+index.html  (abra no navegador)
+   │  1. (já vem com a URL e chave pré-configuradas via config.js)
+   │  2. escolha/arraste o .xlsx da POSIÇÃO DE ESTOQUE - LANNIC
+   │  3. confira a prévia (data da posição, nº de linhas, total disponível)
+   ▼  4. "Atualizar Supabase"  →  DELETE da data + INSERT (idempotente)
+public.estoque_cml
+```
+
+A página lê a planilha **no próprio navegador** (biblioteca SheetJS via CDN) e
+usa exatamente a mesma lógica do parser Python: mesma detecção de `data_posicao`
+pelo título, mesmo mapeamento de colunas e mesma gravação idempotente por data.
+
+### Para hospedar
+
+1. Copie `config.example.js` para `config.js` e preencha com suas credenciais
+2. Hospede em Netlify, Vercel, GitHub Pages ou seu próprio servidor
+3. Veja [`DEPLOY.md`](./DEPLOY.md) para instruções detalhadas
+
+O `config.js` **não é comitado** (está em `.gitignore`) — suas credenciais
+ficam seguras apenas na hospedagem.
+
 ## Arquivos
 
+- `index.html` — página web para importar o `.xlsx` direto no Supabase.
+- `config.example.js` — exemplo de configuração; copie para `config.js` com suas credenciais.
+- `config.js` — suas credenciais (não é comitado).
+- `DEPLOY.md` — instruções de hospedagem (Netlify, Vercel, GitHub Pages, etc.).
+- `netlify.toml` — configuração para deploy no Netlify.
+- `package.json` — scripts de desenvolvimento e deploy.
 - `scripts/parse_lannic_xlsx.py` — parser `.xlsx` → SQL (só stdlib do Python).
 - `sql/schema.sql` — DDL da tabela `estoque_cml` e da view `estoque_cml_atual`.
+- `sql/rls_import.sql` — políticas RLS para a página web gravar.
 - `RUNBOOK.md` — passo a passo executado pela rotina.
 
 ## Reprocessar manualmente

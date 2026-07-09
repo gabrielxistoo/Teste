@@ -1,0 +1,14 @@
+{
+  "name": "lannic-importer",
+  "version": "1.0.0",
+  "description": "Importador web da POSIÇÃO DE ESTOQUE - LANNIC para Supabase",
+  "main": "index.html",
+  "scripts": {
+    "serve": "python3 -m http.server 8000 --directory .",
+    "deploy:netlify": "netlify deploy --prod",
+    "deploy:vercel": "vercel --prod"
+  },
+  "keywords": ["lannic", "excel", "supabase", "estoque"],
+  "author": "Gabriel",
+  "license": "MIT"
+}

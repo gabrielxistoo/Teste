@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Importar estoque LANNIC/CML → Supabase</title>
+  <!-- SheetJS: leitura do .xlsx no próprio navegador -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Configuração do Supabase (opcional, veja config.example.js) -->
+  <script src="config.js" defer></script>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --fg: #1c2430; --muted: #64748b;
+      --border: #e2e8f0; --accent: #2563eb; --accent-fg: #ffffff;
+      --ok: #16a34a; --err: #dc2626; --warn: #d97706; --code-bg: #f1f5f9;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a; --card: #1e293b; --fg: #e2e8f0; --muted: #94a3b8;
+        --border: #334155; --accent: #3b82f6; --accent-fg: #ffffff;
+        --ok: #4ade80; --err: #f87171; --warn: #fbbf24; --code-bg: #0b1220;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg);
+      font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: 24px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 16px;
+    }
+    .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em;
+      color: var(--muted); margin: 0 0 14px; }
+    label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 13px; }
+    input[type=text], input[type=password] {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit;
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row > div { flex: 1; min-width: 240px; }
+    .drop {
+      border: 2px dashed var(--border); border-radius: 12px; padding: 32px;
+      text-align: center; color: var(--muted); cursor: pointer; transition: .15s;
+    }
+    .drop.hover { border-color: var(--accent); color: var(--accent); }
+    .drop strong { color: var(--fg); }
+    button {
+      background: var(--accent); color: var(--accent-fg); border: 0;
+      border-radius: 8px; padding: 10px 18px; font: inherit; font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+    .pill { display: inline-block; padding: 2px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: var(--code-bg); }
+    .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 8px 0 16px; }
+    .stat b { display: block; font-size: 22px; }
+    .stat span { color: var(--muted); font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .tscroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    th, td { padding: 6px 9px; text-align: left; white-space: nowrap;
+      border-bottom: 1px solid var(--border); }
+    th { position: sticky; top: 0; background: var(--card); color: var(--muted);
+      font-size: 11px; text-transform: uppercase; }
+    #log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      background: var(--code-bg); border-radius: 8px; padding: 12px; max-height: 220px;
+      overflow: auto; white-space: pre-wrap; }
+    .log-ok { color: var(--ok); } .log-err { color: var(--err); } .log-warn { color: var(--warn); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none; }
+    code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px;
+      font-family: ui-monospace, monospace; font-size: 12px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Importar estoque LANNIC/CML → Supabase</h1>
+  <p class="sub">Selecione a planilha <code>.xlsx</code> de "POSIÇÃO DE ESTOQUE - LANNIC".
+    A página lê a planilha no seu navegador e atualiza a tabela
+    <code>public.estoque_cml</code> (apaga a posição daquela data e reinsere — idempotente).</p>
+
+  <!-- 1. Conexão -->
+  <div class="card">
+    <h2>1. Conexão com o Supabase</h2>
+    <div class="row">
+      <div>
+        <label for="url">Project URL</label>
+        <input id="url" type="text" placeholder="https://copedienigaaibycpjic.supabase.co" />
+      </div>
+      <div>
+        <label for="key">API key (anon ou service_role)</label>
+        <input id="key" type="password" placeholder="cole a chave aqui" />
+      </div>
+    </div>
+    <p class="muted" style="margin-top:10px">
+      A URL e a chave ficam salvas só no seu navegador (localStorage). Use a chave
+      <code>anon</code> com uma política RLS que permita gravar (veja
+      <code>sql/rls_import.sql</code>), ou a <code>service_role</code> se a página
+      for usada só internamente.
+    </p>
+  </div>
+
+  <!-- 2. Arquivo -->
+  <div class="card">
+    <h2>2. Planilha</h2>
+    <div id="drop" class="drop">
+      <p><strong>Clique para escolher</strong> ou arraste o arquivo <code>.xlsx</code> aqui</p>
+      <p class="muted" id="fileName">nenhum arquivo selecionado</p>
+    </div>
+    <input id="file" type="file" accept=".xlsx" class="hidden" />
+  </div>
+
+  <!-- 3. Prévia -->
+  <div class="card hidden" id="previewCard">
+    <h2>3. Prévia</h2>
+    <div class="stats">
+      <div class="stat"><b id="stDate">—</b><span>data da posição</span></div>
+      <div class="stat"><b id="stRows">—</b><span>linhas válidas</span></div>
+      <div class="stat"><b id="stDisp">—</b><span>disponível p/ expedição</span></div>
+    </div>
+    <div id="freshWarn" class="hidden" style="margin-bottom:12px">
+      <span class="pill" style="background:var(--warn);color:#000">⚠ atenção</span>
+      <span class="muted" id="freshText"></span>
+    </div>
+    <div class="tscroll" style="max-height:320px;overflow:auto">
+      <table id="previewTable"><thead></thead><tbody></tbody></table>
+    </div>
+    <p class="muted" id="previewNote"></p>
+    <div style="margin-top:14px; display:flex; gap:10px; align-items:center">
+      <button id="importBtn" disabled>Atualizar Supabase</button>
+      <button id="resetBtn" class="ghost">Limpar</button>
+    </div>
+  </div>
+
+  <!-- 4. Log -->
+  <div class="card hidden" id="logCard">
+    <h2>4. Resultado</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Porta em JavaScript do parser scripts/parse_lannic_xlsx.py — mesma detecção
+// de data_posicao, mesmo mapeamento de colunas e mesma gravação idempotente.
+// ---------------------------------------------------------------------------
+
+const COLS = ["depositante","item","descricao","um","categoria","data_recebimento",
+  "restricao","endereco","lote","serie","data_producao","data_validade",
+  "nf_entrada","qtd_regulariz","disponivel_exped"];
+
+const KEYMAP = {
+  depositante:"depositante", item:"item", descricao:"descricao", um:"um",
+  catitem:"categoria", datarecebimento:"data_recebimento", restricao:"restricao",
+  endereco:"endereco", lote:"lote", serie:"serie", dataproducao:"data_producao",
+  datavalidade:"data_validade", nfentrserieseq:"nf_entrada",
+  qtdregulariz:"qtd_regulariz", disponexped:"disponivel_exped",
+};
+
+function norm(x) {
+  x = String(x == null ? "" : x).toLowerCase();
+  const map = {"á":"a","à":"a","â":"a","ã":"a","ç":"c","ê":"e","é":"e","è":"e",
+               "í":"i","ó":"o","ô":"o","õ":"o","ú":"u"};
+  x = x.replace(/[áàâãçêéèíóôõú]/g, c => map[c] || c);
+  return x.replace(/[^a-z0-9]/g, "");
+}
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+// Extrai 'YYYY-MM-DD' de 'LANNIC DD-MM-YYYY' nas primeiras células.
+function parseDataPosicao(rows) {
+  for (const r of rows.slice(0, 3)) {
+    for (const cell of r) {
+      const m = String(cell == null ? "" : cell).match(/(\d{2})-(\d{2})-(\d{4})/);
+      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    }
+  }
+  return null;
+}
+
+// SheetJS pode devolver Date, número ou string. Normaliza para M/D/Y como no .py.
+function cellToDateStr(v) {
+  if (v instanceof Date) return `${v.getMonth()+1}/${v.getDate()}/${v.getFullYear()}`;
+  return String(v == null ? "" : v).trim();
+}
+
+// 'M/D/YYYY' -> 'YYYY-MM-DD'; ano <= 1900 e vazio -> null.
+function toDate(v) {
+  if (v instanceof Date) {
+    if (v.getFullYear() <= 1900) return null;
+    return `${v.getFullYear()}-${pad2(v.getMonth()+1)}-${pad2(v.getDate())}`;
+  }
+  const s = String(v == null ? "" : v).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) return null;
+  const mo = +m[1], d = +m[2], y = +m[3];
+  if (y <= 1900) return null;
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getMonth() !== mo - 1) return null;
+  return `${y}-${pad2(mo)}-${pad2(d)}`;
+}
+
+// 'M/D/YYYY H:M' -> 'YYYY-MM-DD HH:MM:SS' ou null.
+function toTs(v) {
+  if (v instanceof Date) {
+    const d = toDate(v);
+    return d ? `${d} ${pad2(v.getHours())}:${pad2(v.getMinutes())}:${pad2(v.getSeconds())}` : null;
+  }
+  const s = String(v == null ? "" : v).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+  if (!m) { const d = toDate(s); return d ? `${d} 00:00:00` : null; }
+  const [ , mo, d, y, h, mi] = m.map(Number);
+  const dt = new Date(y, mo - 1, d, h, mi);
+  if (dt.getMonth() !== mo - 1) return null;
+  return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(mi)}:00`;
+}
+
+function toNum(v) {
+  if (typeof v === "number") return v;
+  const s = String(v == null ? "" : v).trim().replace(",", ".");
+  if (!s) return null;
+  const f = parseFloat(s);
+  return isNaN(f) ? null : f;
+}
+
+// Recebe array-de-arrays (linhas cruas) e devolve {dataPosicao, records}.
+function buildRecords(rows) {
+  const dataPosicao = parseDataPosicao(rows);
+
+  let headerIdx = null;
+  for (let i = 0; i < rows.length; i++) {
+    const joined = rows[i].map(c => String(c == null ? "" : c)).join(",").toLowerCase();
+    if (joined.includes("item") && joined.includes("descricao") && joined.includes("dispon")) {
+      headerIdx = i; break;
+    }
+  }
+  if (headerIdx === null) headerIdx = 1;
+
+  const header = rows[headerIdx] || [];
+  const colKey = {};
+  header.forEach((h, ci) => { colKey[ci] = KEYMAP[norm(h)] || null; });
+
+  const records = [];
+  for (const r of rows.slice(headerIdx + 1)) {
+    const rec = {}; COLS.forEach(c => rec[c] = null);
+    let got = false;
+    r.forEach((val, ci) => {
+      const k = colKey[ci];
+      if (k) { rec[k] = val; if (val !== "" && val != null) got = true; }
+    });
+    if (!got || !String(rec.item == null ? "" : rec.item).trim()) continue;
+    records.push(rec);
+  }
+  return { dataPosicao, records };
+}
+
+// Converte um record cru nas colunas finais da tabela (mesma ordem do .py).
+function toDbRow(r, dataPosicao, origem) {
+  const clean = v => { const s = String(v == null ? "" : v).trim(); return s === "" ? null : s; };
+  return {
+    data_posicao: dataPosicao,
+    depositante: clean(r.depositante),
+    item: clean(r.item),
+    descricao: clean(r.descricao),
+    um: clean(r.um),
+    categoria: clean(r.categoria),
+    data_recebimento: toTs(r.data_recebimento),
+    restricao: clean(r.restricao),
+    endereco: clean(r.endereco),
+    lote: clean(r.lote),
+    serie: clean(r.serie),
+    data_producao: toDate(r.data_producao),
+    data_validade: toDate(r.data_validade),
+    nf_entrada: clean(r.nf_entrada),
+    qtd_regulariz: toNum(r.qtd_regulariz),
+    disponivel_exped: toNum(r.disponivel_exped),
+    arquivo_origem: origem,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const state = { rows: null, fileName: null };
+
+// Carrega config.js se existir (para hospedagem pré-configurada),
+// senão usa localStorage como fallback (para desenvolvimento).
+if (typeof window.SUPABASE_CONFIG !== 'undefined') {
+  $("url").value = window.SUPABASE_CONFIG.url || "";
+  $("key").value = window.SUPABASE_CONFIG.key || "";
+}
+
+// Também permite sobrescrever via localStorage
+["url", "key"].forEach(id => {
+  const stored = localStorage.getItem("sb_" + id);
+  if (stored) $(id).value = stored;
+  $(id).addEventListener("input", () => localStorage.setItem("sb_" + id, $(id).value.trim()));
+});
+
+// Drag & drop / clique
+const drop = $("drop"), fileInput = $("file");
+drop.addEventListener("click", () => fileInput.click());
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("hover"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("hover"));
+drop.addEventListener("drop", e => {
+  e.preventDefault(); drop.classList.remove("hover");
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function log(msg, cls) {
+  $("logCard").classList.remove("hidden");
+  const line = document.createElement("div");
+  if (cls) line.className = "log-" + cls;
+  line.textContent = msg;
+  $("log").appendChild(line);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function handleFile(file) {
+  state.fileName = file.name;
+  $("fileName").textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+      state.rows = rows;
+      renderPreview();
+    } catch (err) {
+      log("Erro ao ler a planilha: " + err.message, "err");
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderPreview() {
+  const { dataPosicao, records } = buildRecords(state.rows);
+  state.parsed = { dataPosicao, records };
+
+  if (!dataPosicao) {
+    log("Não consegui extrair a data da posição do título (esperado 'LANNIC DD-MM-YYYY').", "err");
+    return;
+  }
+  if (!records.length) {
+    log("Nenhuma linha de estoque encontrada na planilha.", "err");
+    return;
+  }
+
+  const dbRows = records.map(r => toDbRow(r, dataPosicao, state.fileName));
+  state.dbRows = dbRows;
+
+  const disp = dbRows
+    .filter(r => (r.restricao || "").toUpperCase() === "DISPONÍVEL")
+    .reduce((a, r) => a + (r.disponivel_exped || 0), 0);
+
+  $("stDate").textContent = dataPosicao;
+  $("stRows").textContent = records.length;
+  $("stDisp").textContent = disp.toLocaleString("pt-BR");
+
+  // Aviso de frescor: > 4 dias em relação a hoje
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const dPos = new Date(dataPosicao + "T00:00:00");
+  const diffDias = Math.round((hoje - dPos) / 86400000);
+  if (diffDias > 4) {
+    $("freshWarn").classList.remove("hidden");
+    $("freshText").textContent =
+      `A posição é de ${diffDias} dias atrás — confirme se é a planilha mais recente.`;
+  } else {
+    $("freshWarn").classList.add("hidden");
+  }
+
+  // Tabela de prévia (primeiras 20 linhas)
+  const showCols = ["item","descricao","um","restricao","lote","data_validade","disponivel_exped"];
+  $("previewTable").querySelector("thead").innerHTML =
+    "<tr>" + showCols.map(c => `<th>${c}</th>`).join("") + "</tr>";
+  $("previewTable").querySelector("tbody").innerHTML = dbRows.slice(0, 20).map(r =>
+    "<tr>" + showCols.map(c => `<td>${r[c] == null ? "" : r[c]}</td>`).join("") + "</tr>"
+  ).join("");
+  $("previewNote").textContent =
+    dbRows.length > 20 ? `mostrando 20 de ${dbRows.length} linhas` : "";
+
+  $("previewCard").classList.remove("hidden");
+  $("importBtn").disabled = false;
+}
+
+$("resetBtn").addEventListener("click", () => {
+  state.rows = state.parsed = state.dbRows = null; state.fileName = null;
+  $("previewCard").classList.add("hidden");
+  $("fileName").textContent = "nenhum arquivo selecionado";
+  fileInput.value = "";
+});
+
+// ---------------------------------------------------------------------------
+// Gravação no Supabase (REST) — apaga a data e reinsere (idempotente).
+// ---------------------------------------------------------------------------
+$("importBtn").addEventListener("click", async () => {
+  const url = $("url").value.trim().replace(/\/+$/, "");
+  const key = $("key").value.trim();
+  if (!url || !key) { log("Preencha a Project URL e a API key.", "err"); return; }
+  if (!state.dbRows || !state.dbRows.length) { log("Nada para importar.", "err"); return; }
+
+  const dataPosicao = state.parsed.dataPosicao;
+  const endpoint = `${url}/rest/v1/estoque_cml`;
+  const headers = {
+    "apikey": key, "Authorization": "Bearer " + key,
+    "Content-Type": "application/json",
+  };
+
+  $("importBtn").disabled = true;
+  $("log").innerHTML = "";
+  try {
+    // 1. Apaga a posição daquela data
+    log(`Apagando posição existente de ${dataPosicao}…`);
+    const del = await fetch(`${endpoint}?data_posicao=eq.${dataPosicao}`, {
+      method: "DELETE", headers: { ...headers, "Prefer": "return=minimal" },
+    });
+    if (!del.ok) throw new Error(`DELETE falhou (${del.status}): ${await del.text()}`);
+
+    // 2. Insere em lotes de 500
+    const rows = state.dbRows;
+    const BATCH = 500;
+    let inserted = 0;
+    for (let i = 0; i < rows.length; i += BATCH) {
+      const chunk = rows.slice(i, i + BATCH);
+      const ins = await fetch(endpoint, {
+        method: "POST",
+        headers: { ...headers, "Prefer": "return=minimal" },
+        body: JSON.stringify(chunk),
+      });
+      if (!ins.ok) throw new Error(`INSERT falhou (${ins.status}): ${await ins.text()}`);
+      inserted += chunk.length;
+      log(`Inseridas ${inserted}/${rows.length} linhas…`);
+    }
+
+    log(`✓ Concluído: ${inserted} linhas gravadas na posição ${dataPosicao}.`, "ok");
+  } catch (err) {
+    log("✗ " + err.message, "err");
+    log("Dica: verifique a URL, a chave e as políticas RLS (sql/rls_import.sql).", "warn");
+  } finally {
+    $("importBtn").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
