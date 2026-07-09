@@ -152,8 +152,18 @@ function norm(x) {
 
 function pad2(n) { return String(n).padStart(2, "0"); }
 
-// Extrai 'YYYY-MM-DD' de 'LANNIC DD-MM-YYYY' nas primeiras células.
-function parseDataPosicao(rows) {
+// Extrai 'YYYY-MM-DD' de:
+// 1. 'LANNIC DD-MM-YYYY' nas primeiras células (formato antigo)
+// 2. Nome do arquivo 'LANNIC_DDMMYYYY.xlsx' (formato atual)
+// 3. Padrão DD-MM-YYYY em qualquer célula
+function parseDataPosicao(rows, fileName) {
+  // Tenta extrair do nome do arquivo: LANNIC_08072026 → 08-07-2026
+  if (fileName) {
+    const m = fileName.match(/LANNIC[_\s]+(\d{2})(\d{2})(\d{4})/i);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;  // DDMMYYYY → YYYY-MM-DD
+  }
+
+  // Tenta padrão DD-MM-YYYY nas primeiras 3 linhas
   for (const r of rows.slice(0, 3)) {
     for (const cell of r) {
       const m = String(cell == null ? "" : cell).match(/(\d{2})-(\d{2})-(\d{4})/);
@@ -209,8 +219,8 @@ function toNum(v) {
 }
 
 // Recebe array-de-arrays (linhas cruas) e devolve {dataPosicao, records}.
-function buildRecords(rows) {
-  const dataPosicao = parseDataPosicao(rows);
+function buildRecords(rows, fileName) {
+  const dataPosicao = parseDataPosicao(rows, fileName);
 
   let headerIdx = null;
   for (let i = 0; i < rows.length; i++) {
@@ -311,7 +321,7 @@ function handleFile(file) {
 }
 
 function renderPreview() {
-  const { dataPosicao, records } = buildRecords(state.rows);
+  const { dataPosicao, records } = buildRecords(state.rows, state.fileName);
   state.parsed = { dataPosicao, records };
 
   if (!dataPosicao) {
