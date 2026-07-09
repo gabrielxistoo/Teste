@@ -152,22 +152,39 @@ function norm(x) {
 
 function pad2(n) { return String(n).padStart(2, "0"); }
 
-// Extrai 'YYYY-MM-DD' de:
-// 1. 'LANNIC DD-MM-YYYY' nas primeiras células (formato antigo)
-// 2. Nome do arquivo 'LANNIC_DDMMYYYY.xlsx' (formato atual)
-// 3. Padrão DD-MM-YYYY em qualquer célula
+function isValidDMY(d, mo, y) {
+  if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, mo - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+}
+
+// Extrai 'YYYY-MM-DD' tentando, em ordem:
+// 1. 'LANNIC ... DD-MM-YYYY' ou 'LANNIC_DDMMYYYY' no nome do arquivo
+// 2. Qualquer sequência de 8 dígitos isolada no nome do arquivo (DDMMYYYY)
+// 3. Padrão DD-MM-YYYY em qualquer célula das 3 primeiras linhas
+// 4. Padrão DD/MM/YYYY em qualquer célula das 3 primeiras linhas
 function parseDataPosicao(rows, fileName) {
-  // Tenta extrair do nome do arquivo: LANNIC_08072026 → 08-07-2026
   if (fileName) {
-    const m = fileName.match(/LANNIC[_\s]+(\d{2})(\d{2})(\d{4})/i);
-    if (m) return `${m[3]}-${m[2]}-${m[1]}`;  // DDMMYYYY → YYYY-MM-DD
+    // 'LANNIC 08-07-2026' ou 'LANNIC_08-07-2026'
+    let m = fileName.match(/LANNIC[_\s-]+(\d{1,2})[-_](\d{1,2})[-_](\d{4})/i);
+    if (m && isValidDMY(+m[1], +m[2], +m[3])) {
+      return `${m[3]}-${String(m[2]).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`;
+    }
+    // 8 dígitos seguidos em qualquer lugar do nome (ex: LANNIC_08072026.xlsx)
+    m = fileName.match(/(?<!\d)(\d{2})(\d{2})(\d{4})(?!\d)/);
+    if (m && isValidDMY(+m[1], +m[2], +m[3])) {
+      return `${m[3]}-${m[2]}-${m[1]}`;
+    }
   }
 
-  // Tenta padrão DD-MM-YYYY nas primeiras 3 linhas
+  // Padrões dentro da planilha (título antigo 'LANNIC DD-MM-YYYY', etc.)
   for (const r of rows.slice(0, 3)) {
     for (const cell of r) {
-      const m = String(cell == null ? "" : cell).match(/(\d{2})-(\d{2})-(\d{4})/);
-      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+      const s = String(cell == null ? "" : cell);
+      let m = s.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+      if (m && isValidDMY(+m[1], +m[2], +m[3])) {
+        return `${m[3]}-${String(m[2]).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`;
+      }
     }
   }
   return null;
@@ -325,7 +342,10 @@ function renderPreview() {
   state.parsed = { dataPosicao, records };
 
   if (!dataPosicao) {
-    log("Não consegui extrair a data da posição do título (esperado 'LANNIC DD-MM-YYYY').", "err");
+    log(`Não consegui extrair a data da posição.`, "err");
+    log(`Nome do arquivo detectado: "${state.fileName}"`, "warn");
+    log(`Primeiras 3 linhas lidas da planilha: ${JSON.stringify(state.rows.slice(0,3))}`, "warn");
+    log(`Esperado no nome: algo como "LANNIC_08072026.xlsx" ou "LANNIC 08-07-2026.xlsx", ou a data no cabeçalho da planilha.`, "warn");
     return;
   }
   if (!records.length) {
