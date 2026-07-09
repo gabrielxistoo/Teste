@@ -73,10 +73,10 @@ sem esperar a rotina.
 
 ```
 index.html  (abra no navegador)
-   │  1. (já vem com a URL e chave pré-configuradas via config.js)
-   │  2. escolha/arraste o .xlsx da POSIÇÃO DE ESTOQUE - LANNIC
-   │  3. confira a prévia (data da posição, nº de linhas, total disponível)
-   ▼  4. "Atualizar Supabase"  →  DELETE da data + INSERT (idempotente)
+   │  (já vem com a URL e chave pré-configuradas via config.js)
+   │  1. escolha/arraste o .xlsx da POSIÇÃO DE ESTOQUE - LANNIC
+   │  2. confira a prévia (data da posição, nº de linhas, total disponível)
+   ▼  3. "Atualizar Supabase"  →  DELETE da data + INSERT (idempotente)
 public.estoque_cml
 ```
 
@@ -84,20 +84,36 @@ A página lê a planilha **no próprio navegador** (biblioteca SheetJS via CDN) 
 usa exatamente a mesma lógica do parser Python: mesma detecção de `data_posicao`
 pelo título, mesmo mapeamento de colunas e mesma gravação idempotente por data.
 
+### Primeiro uso
+
+**Linux/Mac:**
+```bash
+./setup.sh
+```
+
+**Windows:**
+```cmd
+setup.bat
+```
+
+O script pede a `service_role` key do Supabase uma vez e cria o `config.js`.
+Depois é só abrir `index.html` no navegador!
+
 ### Para hospedar
 
-1. Copie `config.example.js` para `config.js` e preencha com suas credenciais
+1. Rode `setup.sh` (ou `setup.bat` no Windows) para criar `config.js`
 2. Hospede em Netlify, Vercel, GitHub Pages ou seu próprio servidor
 3. Veja [`DEPLOY.md`](./DEPLOY.md) para instruções detalhadas
 
 O `config.js` **não é comitado** (está em `.gitignore`) — suas credenciais
-ficam seguras apenas na hospedagem.
+ficam seguras apenas na sua máquina / hospedagem.
 
 ## Arquivos
 
 - `index.html` — página web para importar o `.xlsx` direto no Supabase.
-- `config.example.js` — exemplo de configuração; copie para `config.js` com suas credenciais.
-- `config.js` — suas credenciais (não é comitado).
+- `setup.sh` / `setup.bat` — scripts para criar `config.js` com suas credenciais (primeira vez só).
+- `config.example.js` — template de configuração.
+- `config.js` — suas credenciais (não é comitado — criado por você com `setup.sh`).
 - `DEPLOY.md` — instruções de hospedagem (Netlify, Vercel, GitHub Pages, etc.).
 - `netlify.toml` — configuração para deploy no Netlify.
 - `package.json` — scripts de desenvolvimento e deploy.

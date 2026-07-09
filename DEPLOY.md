@@ -4,20 +4,32 @@ A página `index.html` é um arquivo HTML estático puro — pode ser hospedado 
 
 ## 1. Prepare as credenciais
 
+### Forma fácil (recomendado)
+
+**Linux/Mac:**
 ```bash
-cp config.example.js config.js
+./setup.sh
 ```
 
-Edite `config.js` e preencha:
+**Windows:**
+```cmd
+setup.bat
+```
+
+Você cola a `service_role` key uma vez, e pronto! O script cria o `config.js`.
+
+### Forma manual
+
+Copie `config.example.js` para `config.js` e edite:
 ```javascript
 window.SUPABASE_CONFIG = {
   url: "https://copedienigaaibycpjic.supabase.co",
-  key: "sua_service_role_key_aqui",
+  key: "sua_service_role_key_aqui",  // ← cole aqui
 };
 ```
 
 **⚠️ IMPORTANTE:** não commite o `config.js` — ele está no `.gitignore`. As credenciais
-ficarão apenas na sua hospedagem.
+ficarão apenas no seu computador / hospedagem.
 
 ## 2. Hospedagem (escolha uma)
 

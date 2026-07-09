@@ -85,30 +85,9 @@
     A página lê a planilha no seu navegador e atualiza a tabela
     <code>public.estoque_cml</code> (apaga a posição daquela data e reinsere — idempotente).</p>
 
-  <!-- 1. Conexão -->
+  <!-- 1. Arquivo -->
   <div class="card">
-    <h2>1. Conexão com o Supabase</h2>
-    <div class="row">
-      <div>
-        <label for="url">Project URL</label>
-        <input id="url" type="text" placeholder="https://copedienigaaibycpjic.supabase.co" />
-      </div>
-      <div>
-        <label for="key">API key (anon ou service_role)</label>
-        <input id="key" type="password" placeholder="cole a chave aqui" />
-      </div>
-    </div>
-    <p class="muted" style="margin-top:10px">
-      A URL e a chave ficam salvas só no seu navegador (localStorage). Use a chave
-      <code>anon</code> com uma política RLS que permita gravar (veja
-      <code>sql/rls_import.sql</code>), ou a <code>service_role</code> se a página
-      for usada só internamente.
-    </p>
-  </div>
-
-  <!-- 2. Arquivo -->
-  <div class="card">
-    <h2>2. Planilha</h2>
+    <h2>1. Planilha</h2>
     <div id="drop" class="drop">
       <p><strong>Clique para escolher</strong> ou arraste o arquivo <code>.xlsx</code> aqui</p>
       <p class="muted" id="fileName">nenhum arquivo selecionado</p>
@@ -116,9 +95,9 @@
     <input id="file" type="file" accept=".xlsx" class="hidden" />
   </div>
 
-  <!-- 3. Prévia -->
+  <!-- 2. Prévia -->
   <div class="card hidden" id="previewCard">
-    <h2>3. Prévia</h2>
+    <h2>2. Prévia</h2>
     <div class="stats">
       <div class="stat"><b id="stDate">—</b><span>data da posição</span></div>
       <div class="stat"><b id="stRows">—</b><span>linhas válidas</span></div>
@@ -138,9 +117,9 @@
     </div>
   </div>
 
-  <!-- 4. Log -->
+  <!-- 3. Log -->
   <div class="card hidden" id="logCard">
-    <h2>4. Resultado</h2>
+    <h2>3. Resultado</h2>
     <div id="log"></div>
   </div>
 </div>
@@ -290,19 +269,8 @@ function toDbRow(r, dataPosicao, origem) {
 const $ = id => document.getElementById(id);
 const state = { rows: null, fileName: null };
 
-// Carrega config.js se existir (para hospedagem pré-configurada),
-// senão usa localStorage como fallback (para desenvolvimento).
-if (typeof window.SUPABASE_CONFIG !== 'undefined') {
-  $("url").value = window.SUPABASE_CONFIG.url || "";
-  $("key").value = window.SUPABASE_CONFIG.key || "";
-}
-
-// Também permite sobrescrever via localStorage
-["url", "key"].forEach(id => {
-  const stored = localStorage.getItem("sb_" + id);
-  if (stored) $(id).value = stored;
-  $(id).addEventListener("input", () => localStorage.setItem("sb_" + id, $(id).value.trim()));
-});
+// Carrega credenciais de config.js (deve existir para produção)
+// config.js define window.SUPABASE_CONFIG = { url: "...", key: "..." }
 
 // Drag & drop / clique
 const drop = $("drop"), fileInput = $("file");
@@ -403,9 +371,13 @@ $("resetBtn").addEventListener("click", () => {
 // Gravação no Supabase (REST) — apaga a data e reinsere (idempotente).
 // ---------------------------------------------------------------------------
 $("importBtn").addEventListener("click", async () => {
-  const url = $("url").value.trim().replace(/\/+$/, "");
-  const key = $("key").value.trim();
-  if (!url || !key) { log("Preencha a Project URL e a API key.", "err"); return; }
+  if (typeof window.SUPABASE_CONFIG === 'undefined' || !window.SUPABASE_CONFIG.url || !window.SUPABASE_CONFIG.key) {
+    log("Erro: config.js não foi carregado ou está incompleto.", "err");
+    log("Crie um arquivo config.js com suas credenciais (veja config.example.js).", "warn");
+    return;
+  }
+  const url = window.SUPABASE_CONFIG.url.trim().replace(/\/+$/, "");
+  const key = window.SUPABASE_CONFIG.key.trim();
   if (!state.dbRows || !state.dbRows.length) { log("Nada para importar.", "err"); return; }
 
   const dataPosicao = state.parsed.dataPosicao;
