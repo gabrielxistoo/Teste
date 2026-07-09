@@ -65,10 +65,38 @@ select * from public.estoque_cml_atual;
 select qtd_disponivel from public.estoque_cml_atual where item = 'T-DPIG0003';
 ```
 
+## Importação manual pela página web (`index.html`)
+
+Além da rotina automática, há uma página HTML self-service para atualizar o
+estoque na mão — útil quando o arquivo não caiu no Drive, ou para reprocessar
+sem esperar a rotina.
+
+```
+index.html  (abra no navegador)
+   │  1. informe Project URL + API key do Supabase
+   │  2. escolha/arraste o .xlsx da POSIÇÃO DE ESTOQUE - LANNIC
+   │  3. confira a prévia (data da posição, nº de linhas, total disponível)
+   ▼  4. "Atualizar Supabase"  →  DELETE da data + INSERT (idempotente)
+public.estoque_cml
+```
+
+A página lê a planilha **no próprio navegador** (biblioteca SheetJS via CDN) e
+usa exatamente a mesma lógica do parser Python: mesma detecção de `data_posicao`
+pelo título, mesmo mapeamento de colunas e mesma gravação idempotente por data.
+URL e chave ficam salvas só no `localStorage` do navegador.
+
+**Acesso (RLS):** para gravar com a chave `anon` habilite as políticas em
+[`sql/rls_import.sql`](./sql/rls_import.sql). Alternativamente, use a chave
+`service_role` (que ignora RLS) apenas se a página não for exposta publicamente.
+Para hospedar, qualquer host de arquivo estático serve (Netlify, GitHub Pages),
+ou basta abrir o `index.html` localmente.
+
 ## Arquivos
 
+- `index.html` — página web para importar o `.xlsx` direto no Supabase.
 - `scripts/parse_lannic_xlsx.py` — parser `.xlsx` → SQL (só stdlib do Python).
 - `sql/schema.sql` — DDL da tabela `estoque_cml` e da view `estoque_cml_atual`.
+- `sql/rls_import.sql` — políticas RLS para a página web gravar.
 - `RUNBOOK.md` — passo a passo executado pela rotina.
 
 ## Reprocessar manualmente
