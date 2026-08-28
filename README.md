@@ -79,6 +79,8 @@ order by item, data_validade;
 - `apps-script/SETUP.md` — passo a passo de instalação (~10 min).
 - `sql/schema.sql` — DDL da tabela `estoque_cml` e da view `estoque_cml_atual`
   (já aplicado no BASE MERCOS).
+- `.mcp.json` — servidor MCP da Cakto (HTTP), com as credenciais lidas de
+  variáveis de ambiente. Veja "MCP da Cakto" abaixo.
 - `scripts/parse_lannic_xlsx.py` — parser `.xlsx` → SQL em Python (stdlib), útil
   para reprocessar um arquivo manualmente fora do Apps Script.
 
@@ -87,4 +89,37 @@ order by item, data_validade;
 ```bash
 python3 scripts/parse_lannic_xlsx.py "LANNIC 08-05-2026.xlsx" > out.sql
 # rode out.sql no projeto BASE MERCOS (idempotente por data_posicao)
+```
+
+## MCP da Cakto (transporte HTTP)
+
+O servidor MCP da Cakto está declarado em [`.mcp.json`](./.mcp.json) (escopo de
+projeto), então qualquer sessão do Claude Code aberta nesta pasta já enxerga o
+servidor — não precisa rodar `claude mcp add` de novo em cada máquina.
+
+As credenciais **não** ficam no repositório: o `.mcp.json` usa expansão de
+variáveis de ambiente. Exporte as duas antes de abrir o Claude Code:
+
+```bash
+export CAKTO_CLIENT_ID="seu_client_id"
+export CAKTO_CLIENT_SECRET="seu_client_secret"
+```
+
+Depois confirme a conexão:
+
+```bash
+claude mcp list          # deve mostrar "cakto: ... - ✓ Connected"
+claude mcp get cakto     # detalhe da configuração
+```
+
+Na primeira vez que abrir o projeto, o Claude Code pede aprovação do servidor MCP
+vindo do `.mcp.json` — aceite. Para revisar essa decisão depois:
+`claude mcp reset-project-choices`.
+
+Se preferir configurar fora do repositório (só na sua máquina, escopo local):
+
+```bash
+claude mcp add --transport http cakto https://mcp.cakto.com.br \
+  --header "X-Cakto-Client-Id: $CAKTO_CLIENT_ID" \
+  --header "X-Cakto-Client-Secret: $CAKTO_CLIENT_SECRET"
 ```
